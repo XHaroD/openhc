@@ -20,29 +20,49 @@ class DisplayPlanTest {
     }
 
     @Test
-    fun uiScaleOnlyChangesTheDeclaredDpi() {
-        // 系统 240 dpi 的屏：85% 声明 204，画布、帧率不变。
+    fun uiScaleUsesDpiForShrinkAndCanvasForEnlarge() {
+        // 系统 240 dpi 的屏：缩小档位降 DPI，画布、帧率不变。
         val smaller = DisplayPlan.resolve(screen, ResolutionChoice.Auto, fpsSetting = 0, uiScalePercent = 85)
         assertEquals(1920 to 1080, smaller.width to smaller.height)
         assertEquals(55, smaller.fps)
         assertEquals(204, smaller.dpi)
         assertEquals(204 / 160.0, smaller.density)
         assertEquals(156, DisplayPlan.resolve(screen, ResolutionChoice.Auto, 0, uiScalePercent = 65).dpi)
-        // 放大档位：125% 声明 300，150% 声明 360，画布、帧率同样不变。
+        // 放大档位不提高 density，改为缩小画布：125% → 1536x864，150% → 1280x720，DPI 仍 240。
         val larger = DisplayPlan.resolve(screen, ResolutionChoice.Auto, 0, uiScalePercent = 125)
-        assertEquals(1920 to 1080, larger.width to larger.height)
+        assertEquals(1536 to 864, larger.width to larger.height)
         assertEquals(55, larger.fps)
-        assertEquals(300, larger.dpi)
-        assertEquals(360, DisplayPlan.resolve(screen, ResolutionChoice.Auto, 0, uiScalePercent = 150).dpi)
-        // 和画布缩放叠加：1280x720 画布放大 1.5 倍显示，DPI 先除以 1.5 再乘 75%。
+        assertEquals(240, larger.dpi)
+        assertEquals(1.5, larger.density)
+        val largest = DisplayPlan.resolve(screen, ResolutionChoice.Auto, 0, uiScalePercent = 150)
+        assertEquals(1280 to 720, largest.width to largest.height)
+        assertEquals(240, largest.dpi)
+        // 放大档位和固定分辨率叠加：1280x720 基准 DPI 160，125% 画布再缩到 1024x576，DPI 不变。
+        val fixed = DisplayPlan.resolve(screen, ResolutionChoice.Fixed(1280, 720), 0, uiScalePercent = 125)
+        assertEquals(1024 to 576, fixed.width to fixed.height)
+        assertEquals(160, fixed.dpi)
+        // 缩小档位照旧：1280x720 放大 1.5 倍显示，DPI 先除以 1.5 再乘 75%。
         assertEquals(120, DisplayPlan.resolve(screen, ResolutionChoice.Fixed(1280, 720), 0, uiScalePercent = 75).dpi)
-        assertEquals(240, DisplayPlan.resolve(screen, ResolutionChoice.Fixed(1280, 720), 0, uiScalePercent = 150).dpi)
         // 默认 100% 和原来一样。
-        assertEquals(240, DisplayPlan.resolve(screen, ResolutionChoice.Auto, 0).dpi)
+        val normal = DisplayPlan.resolve(screen, ResolutionChoice.Auto, 0)
+        assertEquals(1920 to 1080, normal.width to normal.height)
+        assertEquals(240, normal.dpi)
         assertEquals(DisplayPlan.DEFAULT_UI_SCALE, DisplayPlan.UI_SCALE_CHOICES.first())
         assertEquals(DisplayPlan.MAX_UI_SCALE, DisplayPlan.UI_SCALE_CHOICES.max())
         assertFailsWith<IllegalArgumentException> { DisplayPlan.resolve(screen, ResolutionChoice.Auto, 0, uiScalePercent = 0) }
         assertFailsWith<IllegalArgumentException> { DisplayPlan.resolve(screen, ResolutionChoice.Auto, 0, uiScalePercent = 200) }
+    }
+
+    @Test
+    fun enlargeNeverRaisesDeclaredDensity() {
+        // 车机 480 dpi（density 3.0）：实测 3.0 能推流，3.75 手机直接不发帧。
+        // 放大档位必须把声明 density 锁在屏幕原值，靠缩小画布达成视觉放大。
+        val carScreen = ScreenSpec(width = 2712, height = 1220, densityDpi = 480, autoFps = 60)
+        for (scale in listOf(100, 125, 150)) {
+            assertEquals(3.0, DisplayPlan.resolve(carScreen, ResolutionChoice.Auto, 0, scale).density, "$scale%")
+        }
+        assertEquals(2170 to 976, DisplayPlan.resolve(carScreen, ResolutionChoice.Auto, 0, 125).let { it.width to it.height })
+        assertEquals(1808 to 812, DisplayPlan.resolve(carScreen, ResolutionChoice.Auto, 0, 150).let { it.width to it.height })
     }
 
     @Test

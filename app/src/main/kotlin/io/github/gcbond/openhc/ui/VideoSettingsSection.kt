@@ -47,7 +47,7 @@ internal fun FpsSetting(settings: AppSettings, screen: ScreenSpec) {
     }
 }
 
-/** 界面大小：声明给手机的 DPI 按百分比调整，图标太小调大、太大调小。下次连接生效。 */
+/** 界面大小：缩小档位降 DPI、放大档位缩画布，图标太小调大、太大调小。下次连接生效。 */
 @Composable
 internal fun UiScaleSetting(settings: AppSettings) {
     var percent by remember { mutableIntStateOf(settings.uiScalePercent) }

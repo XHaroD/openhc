@@ -43,9 +43,11 @@ sealed class ResolutionChoice {
  *
  * - 画布：自动时取屏幕实际尺寸（投屏页全屏沉浸，画面铺满整块屏）；宽高向下取偶数（H.264 按宏块编码，奇数边长没意义）。
  * - DPI：按屏幕 DPI 声明；画布比屏幕小时，车机显示时会把画面放大，DPI 按同样比例缩小，手机界面上的元素在车机屏上
- *   的实际大小就不变。再乘以设置里的「界面大小」百分比：有的车机为了好点按把系统 DPI 设得偏高，大屏上手机界面
- *   显得很大，声明的 DPI 调小后手机按更小的缩放排版，同一屏放得下更多内容；反之车机上图标太小可调大 DPI。
- *   画布和码率不变。缩放比例（density）= DPI / 160。
+ *   的实际大小就不变。缩放比例（density）= DPI / 160。
+ * - 「界面大小」：缩小档位（<100%）降低声明 DPI，手机按更小的缩放排版，同一屏放得下更多内容，画布和码率不变。
+ *   放大档位（>100%）**不提高 DPI**：手机侧对 density 有上限（实测 density 3.0 可用、3.75 直接不推流），
+ *   改为按同样比例缩小声明画布，车机显示时把画面放大铺满屏，元素视觉大小同样变大，density 保持在屏幕原值。
+ *   代价是画布像素变少、清晰度略降；码率和帧率不变。
  * - 帧率：自动时按屏幕刷新率（见 platform 的 FrameRatePolicy），否则用设置的值。
  * - 关键帧间隔（GOP）：一律声明，约 [KEY_FRAME_SECONDS] 秒一个关键帧，见 [keyFrameInterval]。
  */
@@ -65,7 +67,7 @@ object DisplayPlan {
 
     const val DEFAULT_UI_SCALE = 100
 
-    /** 声明 DPI 允许的最大百分比，和 [UI_SCALE_CHOICES] 中最大的档位一致。 */
+    /** 界面大小允许的最大百分比，和 [UI_SCALE_CHOICES] 中最大的档位一致。 */
     const val MAX_UI_SCALE = 150
 
     private const val BASE_DPI = 160.0
@@ -91,11 +93,25 @@ object DisplayPlan {
             ResolutionChoice.Auto -> screen.width to screen.height
             is ResolutionChoice.Fixed -> resolution.width to resolution.height
         }
-        val width = even(rawW)
-        val height = even(rawH)
-        // 车机把画面等比放大到屏幕上的倍数。
-        val displayScale = minOf(screen.width.toDouble() / width, screen.height.toDouble() / height)
-        val dpi = max(MIN_DPI, (screen.densityDpi / displayScale * uiScalePercent / 100.0).roundToInt())
+        val baseWidth = even(rawW)
+        val baseHeight = even(rawH)
+        // 标准档位（100%）下，车机把画布等比放大到屏幕的倍数，以及对应的声明 DPI。
+        val baseDisplayScale = minOf(screen.width.toDouble() / baseWidth, screen.height.toDouble() / baseHeight)
+        val baseDpi = max(MIN_DPI, (screen.densityDpi / baseDisplayScale).roundToInt())
+        val scale = uiScalePercent / 100.0
+        // 放大档位不提高 density，改为缩小画布；缩小档位则降低 DPI，画布照旧。
+        val width: Int
+        val height: Int
+        val dpi: Int
+        if (scale > 1.0) {
+            width = even((baseWidth / scale).roundToInt())
+            height = even((baseHeight / scale).roundToInt())
+            dpi = baseDpi
+        } else {
+            width = baseWidth
+            height = baseHeight
+            dpi = max(MIN_DPI, (baseDpi * scale).roundToInt())
+        }
         val fps = if (fpsSetting > 0) fpsSetting else screen.autoFps
         return DisplaySettings(
             width = width,
