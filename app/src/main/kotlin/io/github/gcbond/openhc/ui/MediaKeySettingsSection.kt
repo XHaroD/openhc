@@ -82,6 +82,7 @@ internal fun MediaKeySettingsSection() {
     }
     if (adding) {
         CaptureDialog(
+            context = context,
             onSave = { source, target ->
                 val updated = LinkedHashMap(mappings).apply { put(source, target) }
                 prefs.mappings = updated
@@ -140,11 +141,11 @@ private fun MappingListDialog(
 
 /** 录入弹框：先按键拿到真实键码，再选要映射成的动作。离开弹框就停止录入。 */
 @Composable
-private fun CaptureDialog(onSave: (Int, Int) -> Unit, onDismiss: () -> Unit) {
+private fun CaptureDialog(context: android.content.Context, onSave: (Int, Int) -> Unit, onDismiss: () -> Unit) {
     var source by remember { mutableStateOf<Int?>(null) }
     var target by remember { mutableStateOf(MediaKeyMapping.TARGETS.first()) }
-    DisposableEffect(Unit) {
-        MediaKeys.beginCapture { code -> source = code }
+    DisposableEffect(context) {
+        MediaKeys.beginCapture(context) { code -> source = code }
         onDispose { MediaKeys.cancelCapture() }
     }
 

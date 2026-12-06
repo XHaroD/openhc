@@ -61,11 +61,20 @@ object MediaKeys {
         }
     }
 
-    /** 设置页开始录入按键：这之后的按键不转给手机，回调把实际键码交给设置页。 */
-    fun beginCapture(onKey: (Int) -> Unit) {
+    /**
+     * 设置页开始录入按键：这之后的按键不转给手机，回调把实际键码交给设置页。
+     *
+     * 录入通常在断开连接时做，这时没有媒体按钮会话；部分车机（例如零跑）的方向盘键不派给前台窗口，
+     * 只派给媒体会话，导致录入时按键无处可去。所以录入期间强制保持一个会话，并借设置页的 context
+     * 初始化 [appContext]（以前只有连接就绪时才设，断开后录入是空的）。
+     */
+    fun beginCapture(context: Context, onKey: (Int) -> Unit) {
+        val app = context.applicationContext ?: context
         main.post {
+            if (appContext == null) appContext = app
             capture = onKey
             Log.i(TAG, "开始录入方向盘按键：请按一下要设置的键（返回键除外）")
+            updateSession("录入按键")
         }
     }
 
@@ -75,6 +84,7 @@ object MediaKeys {
             if (capture != null) {
                 capture = null
                 Log.i(TAG, "结束录入方向盘按键")
+                updateSession("录入结束")
             }
         }
     }
@@ -165,7 +175,10 @@ object MediaKeys {
         if (capturing != null) {
             // 返回键留给系统关掉录入弹框，其余键统吃掉（按下时回调），不让手机收到。
             if (event.keyCode == KeyEvent.KEYCODE_BACK) return false
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) capturing(event.keyCode)
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                Log.i(TAG, "录入收到键 ${event.keyCode}（${MediaKeyMapping.label(event.keyCode)}），来自前台窗口")
+                capturing(event.keyCode)
+            }
             return true
         }
         if (MediaKeyMapping.target(event.keyCode, mappings) !in MediaKeyForwarder.KEY_CODES) return false
@@ -209,10 +222,13 @@ object MediaKeys {
         }
     }
 
-    /** 媒体按钮会话只在「按键就绪」且「替手机拿着媒体焦点」时存在。 */
+    /**
+     * 媒体按钮会话在「按键就绪」且「替手机拿着媒体焦点」时存在；录入按键期间也强制保持——
+     * 录入多在断开连接时做，部分车机只把方向盘键派给媒体会话，没会话就捕获不到。
+     */
     private fun updateSession(why: String) {
         val current = target
-        val want = current != null && current.keysReady && current.mediaFocus
+        val want = capture != null || (current != null && current.keysReady && current.mediaFocus)
         val open = session
         if (want && open == null) {
             val context = appContext ?: return
@@ -236,14 +252,23 @@ object MediaKeys {
             if (capturing != null) {
                 // 录入弹框期间不转发，返回键仍交还系统关弹框；其余键交给录入回调。
                 if (event.keyCode == KeyEvent.KEYCODE_BACK) return false
-                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) capturing(event.keyCode)
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    Log.i(TAG, "录入收到键 ${event.keyCode}（${MediaKeyMapping.label(event.keyCode)}），来自媒体会话")
+                    capturing(event.keyCode)
+                }
                 return true
             }
             return handle(event, MediaKeyForwarder.Source.SESSION)
         }
 
         override fun onCommand(command: MediaKeyForwarder.Command) {
-            if (capture != null) return
+            val capturing = capture
+            if (capturing != null) {
+                // 录入期间车机可能把方向盘键转成播放控制命令而不是 KeyEvent，同样拿来录入。
+                Log.i(TAG, "录入收到命令 ${MediaKeyForwarder.label(command.keyCode)}，来自媒体会话")
+                capturing(command.keyCode)
+                return
+            }
             val result = forwarder.onCommand(command)
             Log.i(TAG, "收到播放控制命令 ${MediaKeyForwarder.label(command.keyCode)}，来自媒体会话：${result.note}")
             deliver(result)
