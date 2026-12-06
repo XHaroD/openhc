@@ -333,6 +333,7 @@ class ConnectionController(context: Context) {
         }
         DisplayArea.activeFullScreen = fullScreen
         val clarity = ClarityPreferences(app).clarity
+        val enlargeBitrateFloor = VideoClarity.minimumBitrateForUiScale(settings.uiScalePercent)
         val port = try {
             pickControlPort()
         } catch (e: IOException) {
@@ -347,7 +348,7 @@ class ConnectionController(context: Context) {
                 bluetoothAddress = bluetooth.address,
                 localIp = CAR_IP,
                 controlPort = port,
-                display = display.withClarity(clarity),
+                display = display.withClarity(clarity, settings.uiScalePercent),
                 authEnvelopeVersion = identity.authEnvelopeVersion,
                 trustStore = trustStore,
                 touchInput = true,
@@ -371,7 +372,11 @@ class ConnectionController(context: Context) {
                 "（全屏${if (DisplayArea.activeFullScreen) "开" else "关，让出底部导航栏 ${DisplayArea.navigationBarHeight(app)} 像素"}），控制端口 $port，" +
                 "已配对手机 ${trustStore.peerCount} 台，USB 授权宽限 ${grace}ms",
         )
-        Log.i(TAG, "第 ${current.id} 次连接的清晰度：${clarity.key}，声明码率 ${VideoClarity.describe(config.display.bitrate)}")
+        Log.i(
+            TAG,
+            "第 ${current.id} 次连接的清晰度：${clarity.key}${enlargeBitrateFloor?.let { "（放大档位最低 ${it / 1_000_000} Mbps）" } ?: ""}，" +
+                "声明码率 ${VideoClarity.describe(config.display.bitrate)}",
+        )
         Log.i(TAG, "第 ${current.id} 次连接的声音设置：${audio ?: "关（不声明扬声器）"}")
         Log.i(
             TAG,

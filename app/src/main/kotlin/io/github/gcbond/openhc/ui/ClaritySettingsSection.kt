@@ -26,7 +26,11 @@ internal fun ClaritySettingsSection() {
         summary = stringResource(R.string.settings_clarity_summary),
         options = options.map { stringResource(shortLabel(it)) },
         selected = options.indexOf(clarity),
-        description = clarityLabel(clarity) + "。" + stringResource(R.string.settings_clarity_hint),
+        description = clarityLabel(clarity) + "。" + stringResource(
+            R.string.settings_clarity_hint,
+            (VideoClarity.HIGH.bitrate ?: 0) / 1_000_000,
+            (VideoClarity.HIGHEST.bitrate ?: 0) / 1_000_000,
+        ),
     ) { index ->
         clarity = options[index]
         prefs.clarity = options[index]

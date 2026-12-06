@@ -527,6 +527,7 @@ class WirelessController(
         io.github.gcbond.openhc.connection.DisplayArea.activeFullScreen = fullScreen
         Log.i(TAG, "画布 ${display.width}x${display.height}（全屏${if (fullScreen) "开" else "关"}）")
         val clarity = ClarityPreferences(app).clarity
+        val enlargeBitrateFloor = VideoClarity.minimumBitrateForUiScale(settings.uiScalePercent)
         val audio = AudioPreferences(app).toSettings()
         val beacon = if (kind == Kind.RECONNECT) null else beaconPlan(kind, adapter)
         if (kind == Kind.AUTO && beacon == null) {
@@ -536,7 +537,7 @@ class WirelessController(
             WirelessReceiverConfig(
                 identity = identity,
                 bluetoothAddress = address,
-                display = display.withClarity(clarity),
+                display = display.withClarity(clarity, settings.uiScalePercent),
                 trustStore = trustStore,
                 supportsUsb = true,
                 touchInput = true,
@@ -576,7 +577,11 @@ class WirelessController(
                 "广播 ${beacon?.let { "开（重新发布 ${it.republishMillis / 1000} 秒，GATT ${if (it.gatt) "开" else "关"}${if (it.declareRandomAddress) "，声明随机地址" else ""}）" } ?: "不发"}" +
                 (dial?.let { "，同时车机拨手机（${MacText.mask(it.address)}）" } ?: ""),
         )
-        Log.i(TAG, "第 ${current.id} 次无线连接的清晰度：${clarity.key}，声明码率 ${VideoClarity.describe(config.display.bitrate)}")
+        Log.i(
+            TAG,
+            "第 ${current.id} 次无线连接的清晰度：${clarity.key}${enlargeBitrateFloor?.let { "（放大档位最低 ${it / 1_000_000} Mbps）" } ?: ""}，" +
+                "声明码率 ${VideoClarity.describe(config.display.bitrate)}",
+        )
         setAutoHold(null)
         apply(WirelessSignal.AttemptStarted(current.id, addressMismatch, autoReconnect = kind == Kind.AUTO, direct = directGroup))
         current.runner.start()

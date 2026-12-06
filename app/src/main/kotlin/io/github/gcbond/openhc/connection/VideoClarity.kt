@@ -15,6 +15,9 @@ import io.github.gcbond.openhc.core.session.DisplaySettings
  *
  * 声明走 [DisplaySettings.bitrate]：投屏能力里的 `bitrate`，以及设备信息里的码率属性。只声明目标，不声明上下限。
  * 协议里目标码率的取值范围是 [MIN_BITRATE]～[MAX_BITRATE]，各档都在范围内。
+ *
+ * 界面大小 125% / 150% 靠缩小画布再放大铺满屏实现，像素本来就少，码率太低会更糊。这两个档位会自动设一个码率下限：
+ * 125% 至少 [HIGH]，150% 至少 [HIGHEST]；手动选更高的档仍然有效，100% 及以下不改手机默认行为。
  */
 enum class VideoClarity(
     /** 存进设置里的文本，与界面文字无关，不能改。 */
@@ -37,6 +40,13 @@ enum class VideoClarity(
         /** 解析设置里存的文本；没存过或认不出来按默认。 */
         fun parse(text: String?): VideoClarity = entries.firstOrNull { it.key == text } ?: DEFAULT
 
+        /** 放大档位的码率下限；100% 及以下不声明下限。 */
+        fun minimumBitrateForUiScale(uiScalePercent: Int): Int? = when {
+            uiScalePercent >= 150 -> HIGHEST.bitrate
+            uiScalePercent >= 125 -> HIGH.bitrate
+            else -> null
+        }
+
         /** 日志用：声明了多少码率。 */
         fun describe(bitrate: Int?): String =
             if (bitrate == null) "不声明（手机按自己的默认码率）" else "$bitrate bit/s"
@@ -45,13 +55,14 @@ enum class VideoClarity(
 
 /**
  * 按清晰度定声明的码率，其余参数不变。「标准」不改动：原来声明了什么就是什么（现在的画布计算不声明码率）。
+ * [uiScalePercent] 是界面大小档位；125% / 150% 会自动抬高码率下限，避免小画布再被低码率压糊。
  */
-fun DisplaySettings.withClarity(clarity: VideoClarity): DisplaySettings = DisplaySettings(
+fun DisplaySettings.withClarity(clarity: VideoClarity, uiScalePercent: Int = 100): DisplaySettings = DisplaySettings(
     width = width,
     height = height,
     fps = fps,
     dpi = dpi,
     density = density,
     gop = gop,
-    bitrate = clarity.bitrate ?: bitrate,
+    bitrate = listOfNotNull(bitrate, clarity.bitrate, VideoClarity.minimumBitrateForUiScale(uiScalePercent)).maxOrNull(),
 )

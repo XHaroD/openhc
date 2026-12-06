@@ -57,6 +57,25 @@ class VideoClarityTest {
     }
 
     @Test
+    fun enlargeModesRaiseTheBitrateFloor() {
+        val plain = DisplaySettings(width = 2170, height = 976, fps = 60, dpi = 480, density = 3.0, gop = 120)
+        // 100% 及以下不动手机默认行为；也不管手动清晰度选了什么。
+        assertNull(plain.withClarity(VideoClarity.STANDARD, 100).bitrate)
+        assertNull(plain.withClarity(VideoClarity.STANDARD, 85).bitrate)
+        // 放大档位自动抬高下限：125% 至少 12 Mbps，150% 至少 15 Mbps。
+        assertEquals(12_000_000, plain.withClarity(VideoClarity.STANDARD, 125).bitrate)
+        assertEquals(15_000_000, plain.withClarity(VideoClarity.STANDARD, 150).bitrate)
+        assertEquals(12_000_000, plain.withClarity(VideoClarity.HIGH, 125).bitrate)
+        assertEquals(15_000_000, plain.withClarity(VideoClarity.HIGH, 150).bitrate, "手动选 12 Mbps 但 150% 要 15 Mbps")
+        assertEquals(15_000_000, plain.withClarity(VideoClarity.HIGHEST, 125).bitrate)
+        // 手动选更高、或原本已经声明更高，都不往回压。
+        val alreadyHigh = DisplaySettings(width = 1808, height = 812, fps = 60, dpi = 480, density = 3.0, gop = 120, bitrate = 18_000_000)
+        assertEquals(18_000_000, alreadyHigh.withClarity(VideoClarity.STANDARD, 150).bitrate)
+        assertEquals(15_000_000, VideoClarity.minimumBitrateForUiScale(150))
+        assertNull(VideoClarity.minimumBitrateForUiScale(100))
+    }
+
+    @Test
     fun logTextSaysWhetherABitrateIsDeclared() {
         assertTrue("不声明" in VideoClarity.describe(null))
         assertEquals("12000000 bit/s", VideoClarity.describe(VideoClarity.HIGH.bitrate))
