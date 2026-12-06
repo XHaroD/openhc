@@ -19,17 +19,22 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          TITLE="OpenHC 0.0.2 - 界面大小 125% / 150% + 方向盘按键映射"
+          VERSION="${GITHUB_REF_NAME#v}"
+          TITLE="OpenHC $VERSION - 界面大小 125% / 150% + 方向盘按键映射"
+          # 正文第一行的版本号跟着 tag 走，其余内容复用 RELEASE_NOTES.md。
+          NOTES="$(mktemp)"
+          sed "1s|^# OpenHC .*|# OpenHC $VERSION —— 界面大小 125% / 150% + 方向盘按键映射|" \
+            RELEASE_NOTES.md > "$NOTES"
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             echo "Release $GITHUB_REF_NAME exists, updating assets and notes"
             gh release upload "$GITHUB_REF_NAME" artifacts/openhc.0.0.2.apk --clobber
-            gh release edit "$GITHUB_REF_NAME" --title "$TITLE" --notes-file RELEASE_NOTES.md
+            gh release edit "$GITHUB_REF_NAME" --title "$TITLE" --notes-file "$NOTES"
           else
             echo "Creating release $GITHUB_REF_NAME at $GITHUB_SHA"
             gh release create "$GITHUB_REF_NAME" \
               artifacts/openhc.0.0.2.apk \
               --title "$TITLE" \
-              --notes-file RELEASE_NOTES.md \
+              --notes-file "$NOTES" \
               --target "$GITHUB_SHA"
           fi
           gh release view "$GITHUB_REF_NAME" --json tagName,name,assets
