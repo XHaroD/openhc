@@ -14,6 +14,13 @@
     <string name="settings_media_key_capture_hint">请按一下方向盘上要设置的键（返回键用来取消）</string>
     <string name="settings_media_key_captured">已按下的键：</string>
     <string name="settings_media_key_choose_action">这个键当成哪个功能用？</string>
+    <string name="settings_media_key_button_note">括号里是零跑 24 款 C01 对应的方向盘按钮</string>
+    <string name="settings_media_key_button_next">（方向盘右侧上排右键）</string>
+    <string name="settings_media_key_button_previous">（方向盘右侧上排左键）</string>
+    <string name="settings_media_key_button_play_pause">（方向盘右侧滚轮下方键）</string>
+    <string name="settings_media_key_button_play">（方向盘右侧滚轮下方键，播放）</string>
+    <string name="settings_media_key_button_pause">（方向盘右侧滚轮下方键，暂停）</string>
+    <string name="settings_media_key_button_none">（车上没有独立按键）</string>
     <string name="settings_media_key_remove">删除</string>
     <string name="settings_media_key_cancel">取消</string>
 </resources>

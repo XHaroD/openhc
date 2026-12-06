@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.gcbond.openhc.R
 import io.github.gcbond.openhc.input.MediaKeys
+import io.github.gcbond.openhc.platform.media.MediaKeyForwarder
 import io.github.gcbond.openhc.platform.media.MediaKeyMapping
 import io.github.gcbond.openhc.settings.MediaKeyPreferences
 
@@ -99,6 +100,24 @@ internal fun MediaKeySettingsSection() {
     }
 }
 
+/** 目标动作在零跑 C01 上对应的物理按钮；只标目标键，录入到的源键码不一定等于物理按钮。 */
+@Composable
+private fun buttonHint(keyCode: Int): String = when (keyCode) {
+    MediaKeyForwarder.KEYCODE_MEDIA_NEXT -> stringResource(R.string.settings_media_key_button_next)
+    MediaKeyForwarder.KEYCODE_MEDIA_PREVIOUS -> stringResource(R.string.settings_media_key_button_previous)
+    MediaKeyForwarder.KEYCODE_MEDIA_PLAY_PAUSE -> stringResource(R.string.settings_media_key_button_play_pause)
+    MediaKeyForwarder.KEYCODE_MEDIA_PLAY -> stringResource(R.string.settings_media_key_button_play)
+    MediaKeyForwarder.KEYCODE_MEDIA_PAUSE -> stringResource(R.string.settings_media_key_button_pause)
+    MediaKeyForwarder.KEYCODE_MEDIA_STOP, MediaKeyForwarder.KEYCODE_MEDIA_FAST_FORWARD, MediaKeyForwarder.KEYCODE_MEDIA_REWIND -> stringResource(R.string.settings_media_key_button_none)
+    else -> ""
+}
+
+/** 弹框里的一行小字说明，比正文淡一档。 */
+@Composable
+private fun DialogNote(text: String) {
+    Text(text, style = UiType.rowSummary(LocalCompact.current), color = Palette.Muted)
+}
+
 /** 已配置的映射列表：一行一条「按下的键 → 当成什么用」，可以删。 */
 @Composable
 private fun MappingListDialog(
@@ -118,10 +137,12 @@ private fun MappingListDialog(
         if (mappings.isEmpty()) {
             DialogText(stringResource(R.string.settings_media_key_mapping_empty))
         } else {
+            DialogNote(stringResource(R.string.settings_media_key_button_note))
+            Spacer(Modifier.height(8.dp))
             mappings.forEach { (source, target) ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "${MediaKeyMapping.label(source)} → ${MediaKeyMapping.label(target)}",
+                        "${MediaKeyMapping.label(source)} → ${MediaKeyMapping.label(target)}${buttonHint(target)}",
                         style = UiType.rowTitle(LocalCompact.current),
                         color = Palette.Text,
                         modifier = Modifier.weight(1f),
@@ -169,6 +190,8 @@ private fun CaptureDialog(context: android.content.Context, onSave: (Int, Int) -
             DialogText(stringResource(R.string.settings_media_key_captured) + " " + MediaKeyMapping.label(current))
             Spacer(Modifier.height(12.dp))
             DialogText(stringResource(R.string.settings_media_key_choose_action))
+            Spacer(Modifier.height(4.dp))
+            DialogNote(stringResource(R.string.settings_media_key_button_note))
             Spacer(Modifier.height(8.dp))
             MediaKeyMapping.TARGETS.chunked(2).forEach { pair ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -185,7 +208,7 @@ private fun CaptureDialog(context: android.content.Context, onSave: (Int, Int) -
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                MediaKeyMapping.label(code),
+                                MediaKeyMapping.label(code) + buttonHint(code),
                                 style = UiType.action(LocalCompact.current),
                                 color = if (selected) Palette.OnAccent else Palette.ButtonText,
                                 textAlign = TextAlign.Center,
