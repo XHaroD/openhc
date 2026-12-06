@@ -19,7 +19,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          TITLE="OpenHC $GITHUB_REF_NAME - 界面大小 125% / 150%"
+          TITLE="OpenHC $GITHUB_REF_NAME - 界面大小 125% / 150% + 方向盘按键映射"
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             echo "Release $GITHUB_REF_NAME exists, updating assets and notes"
             gh release upload "$GITHUB_REF_NAME" artifacts/openhc.0.0.1.apk --clobber
