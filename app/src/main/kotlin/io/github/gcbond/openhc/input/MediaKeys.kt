@@ -9,7 +9,9 @@ import io.github.gcbond.openhc.core.session.SessionAction
 import io.github.gcbond.openhc.core.session.SessionOutput
 import io.github.gcbond.openhc.platform.log.Log
 import io.github.gcbond.openhc.platform.media.MediaKeyForwarder
+import io.github.gcbond.openhc.platform.media.MediaKeyMapping
 import io.github.gcbond.openhc.platform.media.MediaKeySession
+import io.github.gcbond.openhc.settings.MediaKeyPreferences
 
 /**
  * 车机的方向盘、媒体键转给手机（全进程唯一；有线和无线同时只有一个连接）。日志标签 `OpenHC-Keys`。
@@ -41,12 +43,49 @@ object MediaKeys {
     private var target: Target? = null
     private var session: MediaKeySession? = null
 
+    /** 车机实际键码 → 发给手机的媒体键码，来自设置页；只在主线程上读写。 */
+    private var mappings: Map<Int, Int> = emptyMap()
+
+    /** 设置页正在录入按键时非空：任意键（返回键除外）交给它，不转给手机。 */
+    private var capture: ((Int) -> Unit)? = null
+
+    /**
+     * 设置页改了按键映射后调用：重新读偏好并立即生效。连接中下一次按键就按新映射走，不用重连。
+     */
+    fun refreshMappings(context: Context) {
+        val loaded = MediaKeyPreferences(context).mappings
+        main.post {
+            mappings = loaded
+            val text = if (loaded.isEmpty()) "已清空" else loaded.entries.joinToString { "${it.key}→${it.value}" }
+            Log.i(TAG, "按键映射：$text")
+        }
+    }
+
+    /** 设置页开始录入按键：这之后的按键不转给手机，回调把实际键码交给设置页。 */
+    fun beginCapture(onKey: (Int) -> Unit) {
+        main.post {
+            capture = onKey
+            Log.i(TAG, "开始录入方向盘按键：请按一下要设置的键（返回键除外）")
+        }
+    }
+
+    /** 设置页结束录入（保存或取消）。 */
+    fun cancelCapture() {
+        main.post {
+            if (capture != null) {
+                capture = null
+                Log.i(TAG, "结束录入方向盘按键")
+            }
+        }
+    }
+
     /** 这次连接可以发键了（手机选回了按键事件、接受了 PLAY）。 */
     fun ready(context: Context, target: Target) {
         val app = context.applicationContext ?: context
         main.post {
             if (target.retired) return@post
             appContext = app
+            mappings = MediaKeyPreferences(app).mappings
             this.target?.takeIf { it !== target }?.let {
                 Log.w(TAG, "上一个连接（${it.label}）没报结束，按已结束处理")
                 forwarder.ready = false
@@ -122,7 +161,14 @@ object MediaKeys {
      * 调用方不要再往下派；返回 false 照常处理。
      */
     fun onWindowKey(event: KeyEvent): Boolean {
-        if (event.keyCode !in MediaKeyForwarder.KEY_CODES) return false
+        val capturing = capture
+        if (capturing != null) {
+            // 返回键留给系统关掉录入弹框，其余键统吃掉（按下时回调），不让手机收到。
+            if (event.keyCode == KeyEvent.KEYCODE_BACK) return false
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) capturing(event.keyCode)
+            return true
+        }
+        if (MediaKeyMapping.target(event.keyCode, mappings) !in MediaKeyForwarder.KEY_CODES) return false
         return handle(event, MediaKeyForwarder.Source.WINDOW)
     }
 
@@ -134,11 +180,15 @@ object MediaKeys {
             KeyEvent.ACTION_UP -> false
             else -> return false
         }
-        val result = forwarder.onKey(event.keyCode, down, event.repeatCount, event.eventTime)
+        val mapped = MediaKeyMapping.target(event.keyCode, mappings)
+        if (mapped !in MediaKeyForwarder.KEY_CODES) return false
+        val result = forwarder.onKey(mapped, down, event.repeatCount, event.eventTime)
         if (event.repeatCount == 0) {
+            val name = if (mapped == event.keyCode) MediaKeyForwarder.label(event.keyCode)
+            else "${MediaKeyForwarder.label(event.keyCode)}→${MediaKeyForwarder.label(mapped)}（映射）"
             Log.i(
                 TAG,
-                "收到 ${MediaKeyForwarder.label(event.keyCode)} ${if (down) "按下" else "抬起"}，来自${source.label}：" +
+                "收到 $name ${if (down) "按下" else "抬起"}，来自${source.label}：" +
                     "${result.note}${if (result.handled) "" else "（不吃掉）"}",
             )
         }
@@ -181,9 +231,19 @@ object MediaKeys {
     }
 
     private object SessionListener : MediaKeySession.Listener {
-        override fun onMediaKey(event: KeyEvent): Boolean = handle(event, MediaKeyForwarder.Source.SESSION)
+        override fun onMediaKey(event: KeyEvent): Boolean {
+            val capturing = capture
+            if (capturing != null) {
+                // 录入弹框期间不转发，返回键仍交还系统关弹框；其余键交给录入回调。
+                if (event.keyCode == KeyEvent.KEYCODE_BACK) return false
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) capturing(event.keyCode)
+                return true
+            }
+            return handle(event, MediaKeyForwarder.Source.SESSION)
+        }
 
         override fun onCommand(command: MediaKeyForwarder.Command) {
+            if (capture != null) return
             val result = forwarder.onCommand(command)
             Log.i(TAG, "收到播放控制命令 ${MediaKeyForwarder.label(command.keyCode)}，来自媒体会话：${result.note}")
             deliver(result)

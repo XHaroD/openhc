@@ -4,4 +4,16 @@
     <string name="settings_media_keys">方向盘按键</string>
     <string name="settings_media_keys_enabled">方向盘、媒体键控制手机音乐</string>
     <string name="settings_media_keys_hint">开：方向盘或媒体键的播放、暂停、上一首、下一首交给手机。回到车机桌面时，只有手机正在放歌才交给手机；切到车机收音机等以后还给车机。关：这些键照车机原来的方式用。下次连接生效。</string>
+
+    <!-- 按键映射：车机实际键码 → 发给手机的媒体键码 -->
+    <string name="settings_media_key_mapping">按键映射</string>
+    <string name="settings_media_key_mapping_summary">方向盘键码对不上时在这里改</string>
+    <string name="settings_media_key_mapping_hint">按一下方向盘上的键就能看到它实际发出的键码，把它指定成「下一首」等动作。下次按键立即生效，不用重连。</string>
+    <string name="settings_media_key_mapping_empty">还没有映射。默认只转发标准的播放、暂停、上一首、下一首等媒体键。</string>
+    <string name="settings_media_key_mapping_add">添加按键映射</string>
+    <string name="settings_media_key_capture_hint">请按一下方向盘上要设置的键（返回键用来取消）</string>
+    <string name="settings_media_key_captured">已按下的键：</string>
+    <string name="settings_media_key_choose_action">这个键当成哪个功能用？</string>
+    <string name="settings_media_key_remove">删除</string>
+    <string name="settings_media_key_cancel">取消</string>
 </resources>
